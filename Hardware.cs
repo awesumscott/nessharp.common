@@ -36,6 +36,31 @@ public static class Hardware {
 	}
 
 	
+	public static void HideAll() {
+		Loop.Repeat_PostInc(CPU6502.X.Set(0), 256, _ => {
+			NES.PPU.OAM.Object[CPU6502.X].Hide();
+			CPU6502.X.State.Unsafe(() => {
+				CPU6502.X.Inc().Inc().Inc();
+			});
+		});
+	}
+
+	public static void ClearNametable0(U8 val) {
+		NES.PPU.SetHorizontalWrite();
+		NES.PPU.SetAddress(0x2000);
+		Loop.Repeat_PostInc(CPU6502.X.Set(0), 256, _ => NES.PPU.Data.Write(val, val, val, val));
+	}
+	public static void ClearNametable2(U8 val) {
+		NES.PPU.SetHorizontalWrite();
+		NES.PPU.SetAddress(0x2800);
+		Loop.Repeat_PostInc(CPU6502.X.Set(0), 256, _ => NES.PPU.Data.Write(val, val, val, val));
+	}
+	public static void ClearNametable3(U8 val) {
+		NES.PPU.SetHorizontalWrite();
+		NES.PPU.SetAddress(0x2C00);
+		Loop.Repeat_PostInc(CPU6502.X.Set(0), 256, _ => NES.PPU.Data.Write(val, val, val, val));
+	}
+
 	public static RegisterA GetTVSystem(VByte nmis) {
 		X.Set(0);
 		Y.Set(0);
