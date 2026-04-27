@@ -1,8 +1,7 @@
-﻿using NESSharp.Core;
+using NESSharp.Core;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using static NESSharp.Core.CPU6502;
 
 namespace NESSharp.Common.Mapper30 {
 	public class BankedSubroutine {
@@ -15,18 +14,15 @@ namespace NESSharp.Common.Mapper30 {
 			Method = method;
 		}
 	}
-	public class BankSwitchTable {//: List<BankedSubroutine> {//<object, BankedSubroutine> {
-		//public new void Add(object name, BankedSubroutine bs) {
-		//	//TODO: add var names to ASM output here
-		//	base.Add(name, bs);
-		//}
-		public static Label BankLabel;
-		public static Label SubLoLabel;
-		public static Label SubHiLabel;
+	public class BankSwitchTable : Module {
+		public Label BankLabel;
+		public Label SubLoLabel;
+		public Label SubHiLabel;
 		private List<BankedSubroutine> _list = new List<BankedSubroutine>();
 
-		static BankSwitchTable() {
-			BankLabel = AL.Labels["BankCallTable_Bank"];
+		[Dependencies]
+		public void Variables() {
+			BankLabel  = AL.Labels["BankCallTable_Bank"];
 			SubLoLabel = AL.Labels["BankCallTable_SubLo"];
 			SubHiLabel = AL.Labels["BankCallTable_SubHi"];
 		}
@@ -35,9 +31,7 @@ namespace NESSharp.Common.Mapper30 {
 		}
 		public void Write() {
 			BankLabel.Write();
-			//Raw(this.Select(x => (byte)x.Value.Bank).ToArray()); //Dictionary<object, BankedSubroutine> version
-			//Raw(this.Cast<System.Collections.DictionaryEntry>().Select(x => (byte)((BankedSubroutine)x.Value).Bank).ToArray()); //OrderedDictionary version
-			AL.Raw(_list.Select(x => x.Bank).ToArray()); //List<BankedSubroutine> version
+			AL.Raw(_list.Select(x => x.Bank).ToArray());
 			SubLoLabel.Write();
 			AL.Raw(_list.Select(x => AL.LabelFor(x.Method).Offset(-1).Lo()).ToArray());
 			SubHiLabel.Write();
@@ -45,124 +39,98 @@ namespace NESSharp.Common.Mapper30 {
 		}
 		public U8 IndexOf(object name) => (U8)_list.IndexOf(_list.Where(x => x.Key.ToString() == name.ToString()).First());
 		[Subroutine]
-		private static void _BankCall() {
-			//X = bankcallfunc ID
-			A.Set(BankLabel[X]);
-			BankSwitching.SwitchPrgTo(A);
-			A.Set(SubHiLabel[X]);
-			Stack.Backup(A);
-			A.Set(SubLoLabel[X]);
-			Stack.Backup(A);
+		private void _BankCall() {
+			var bs = AL.Module<BankSwitching>();
+			CPU.A.Set(BankLabel[CPU.X]);
+			bs.SwitchPrgTo(CPU.A);
+			CPU.A.Set(SubHiLabel[CPU.X]);
+			Stack.Backup(CPU.A);
+			CPU.A.Set(SubLoLabel[CPU.X]);
+			Stack.Backup(CPU.A);
 		}
 		public void Call(Label lbl) {
-			X.Set(lbl);
+			CPU.X.Set(lbl);
 			AL.GoSub(_BankCall);
 		}
 		public void Call(LabelIndexed oli) {
-			X.Set(A.Set(oli));
+			CPU.X.Set(CPU.A.Set(oli));
 			AL.GoSub(_BankCall);
 		}
 		public void Call(object name) {
-			X.Set(IndexOf(name));
+			CPU.X.Set(IndexOf(name));
 			AL.GoSub(_BankCall);
 		}
 		public void BSCAR(object name) {
-			X.Set(IndexOf(name));
+			CPU.X.Set(IndexOf(name));
 			AL.GoSub(_BankSwitchCallAndRestore);
 		}
 
-
 		[Subroutine]
-		private static void _BankSwitchCallAndRestore() {
-			A.Set(BankSwitching.Bank);
-			Stack.Preserve(A, () => {
-				AL.GoSub(_BankCall); //Using JSR here instead of the usual JMP so it comes back here instead, because BC tables are all addr-1
+		private void _BankSwitchCallAndRestore() {
+			var bs = AL.Module<BankSwitching>();
+			CPU.A.Set(bs.Bank);
+			Stack.Preserve(CPU.A, () => {
+				AL.GoSub(_BankCall);
 			});
-			//GoSub(BankSwitching._SwitchBanks);
-			BankSwitching.SwitchPrgTo(A);
+			bs.SwitchPrgTo(CPU.A);
 		}
 	}
-	public static class BankSwitching {
-		public static VByte Bank;
-
-		static BankSwitching() {
-			Bank = VByte.New(NES.zp, "bank_current");
-		}
+	public class BankSwitching : Module {
+		public VByte Bank;
 
 		[Dependencies]
-		public static void _Variables() {
-			//BSCARLo = new Var8();
-			//BSCARLo.Name = "BSCAR_Lo";
-			//BSCARLo.Address[0] = Addr(0x07F9);
-			//BSCARHi = new Var8();
-			//BSCARHi.Name = "BSCAR_Hi";
-			//BSCARHi.Address[0] = Addr(0x07FA);
+		public void Variables() {
+			Bank = VByte.New(Zp, "bank_current");
 		}
-
-		//[Subroutine]
-		//public static void Init() {
-		//	Comment("Load BSCAR into RAM");
-		//	RepeatX(0, 15, () => {
-		//		_BSCARSub[X].Set(LabelFor(_BankSwitchCallAndRestore)[X]);
-		//	});
-		//}
 
 		[Subroutine]
 		[RegParam(Register.A, "Bank to switch to")]
-		public static void _SwitchBanks() {
-			//If(() => A.Equals(Bank), () => {
-			//	Comment("already there, so jump back");
-			//	Return();
-			//});
-			Y.Set(A);
-			Bank.Set(Y);
+		public void _SwitchBanks() {
+			CPU.Y.Set(CPU.A);
+			Bank.Set(CPU.Y);
 			AL.Labels["BankSwitchNoSave"].Write();
-			AL.LabelFor(_BankTable)[Y].Set(AL.LabelFor(_BankTable)[Y]);
+			AL.LabelFor(_BankTable)[CPU.Y].Set(AL.LabelFor(_BankTable)[CPU.Y]);
 		}
 
 		[DataSection]
-		private static void _BankTable() {
-			//bits 6-5 used for CHR-RAM bankswitching
-			var bankIds = new U8[128]; //32-1 to skip the fixed bank
+		private void _BankTable() {
+			var bankIds = new U8[128];
 			for (byte i = 0; i < 128; i++)
 				bankIds[i] = i;
 			AL.Raw(bankIds);
 		}
 
-		public static void SwitchPrgTo(U8 bankNum) {
+		public void SwitchPrgTo(U8 bankNum) {
 			if (bankNum > 31) throw new Exception("PRG bank range is 0-31");
-			//Carry.Clear();
 			Bank.And(0b11100000).Or(bankNum);
 			AL.GoSub(_SwitchBanks);
 		}
-		public static void SwitchPrgTo(RegisterA a) {
-			//Carry.Clear();
-			AL.Temp[0].Set(A);
+		public void SwitchPrgTo(RegisterA a) {
+			AL.Temp[0].Set(CPU.A);
 			Bank.And(0b11100000).Or(AL.Temp[0]);
 			AL.GoSub(_SwitchBanks);
 		}
-		public static void SwitchChrTo(U8 bankNum) {
+		public void SwitchChrTo(U8 bankNum) {
 			if (bankNum > 31) throw new Exception("PRG bank range is 0-31");
 			Carry.Clear();
-			A.Set(bankNum).ROL().ROL().ROL().ROL().ROL();
-			AL.Temp[0].Set(A);
+			CPU.A.Set(bankNum).ROL().ROL().ROL().ROL().ROL();
+			AL.Temp[0].Set(CPU.A);
 			Bank.And(0b00011111).ADC(AL.Temp[0]);
 			AL.GoSub(_SwitchBanks);
 		}
-		public static void SwitchChrTo(RegisterA a) {
+		public void SwitchChrTo(RegisterA a) {
 			Carry.Clear();
-			A.ROL().ROL().ROL().ROL().ROL();
-			AL.Temp[0].Set(A);
+			CPU.A.ROL().ROL().ROL().ROL().ROL();
+			AL.Temp[0].Set(CPU.A);
 			Bank.And(0b00011111).ADC(AL.Temp[0]);
 			AL.GoSub(_SwitchBanks);
 		}
-		//TODO: replace this with enum flags for PRG and CHR banks
-		public static void SwitchTo(U8 bankNum) {
+		public void SwitchTo(U8 bankNum) {
 			if (bankNum > 31) throw new Exception("PRG bank range is 0-31");
-			A.Set(bankNum);
+			CPU.A.Set(bankNum);
 			AL.GoSub(_SwitchBanks);
 		}
-		public static void SwitchTo(RegisterA a) {
+		public void SwitchTo(RegisterA a) {
 			AL.GoSub(_SwitchBanks);
 		}
 	}

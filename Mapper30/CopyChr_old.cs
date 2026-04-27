@@ -1,128 +1,101 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using NESSharp.Core;
-using static NESSharp.Core.CPU6502;
 
 
 namespace NESSharp.Common {
 	public class ChrCopy : Module {
-		
+
 	}
 }
 
 namespace NESSharp.Common.Mapper30 {
-	public static class CopyChr_old {
-		public static Ptr GraphicsPtr;
+	public class CopyChr_old : Module {
+		public Ptr GraphicsPtr;
+		public Address Bank;
 
 		[Dependencies]
-		public static void Variables() {
-			GraphicsPtr = Ptr.New(NES.zp, "GraphicsPtr");
+		public void Variables() {
+			GraphicsPtr = Ptr.New(Zp, "GraphicsPtr");
 		}
-		public static Address Bank;
 		[RegParam(Register.A, "Bank to switch to")]
 		[RegParam(Register.X, "16 byte blocks to copy")]
 		[RegParam(Register.Y, "Starting offset")]
 		[Subroutine]
-		public static void ChrCopy() {
+		public void ChrCopy() {
 			AL.Comment("Copy a chunk to CHR (<=255 bytes)");
 
-			NES.PPU.Address.Write(Y, (U8)0); //Hi then Lo
-			Y.Set(0); //starting index into the first page
-
-			//Ptr p = Globals.graphicsPtr;
-			//p.Bytes[1]++;
+			NES.PPU.Address.Write(CPU.Y, (U8)0); //Hi then Lo
+			CPU.Y.Set(0); //starting index into the first page
 
 			Loop.Do_old(_ => {
 				Loop.Do_old(_ => {
-					NES.PPU.Data.Write(GraphicsPtr[Y]);
-					Y.Inc();
-					//TODO: more here
-				}).While(() => Y.NotEquals(0));
-				//GraphicsPtr.Address[1]++;
+					NES.PPU.Data.Write(GraphicsPtr[CPU.Y]);
+					CPU.Y.Inc();
+				}).While(() => CPU.Y.NotEquals(0));
 				GraphicsPtr.Hi.Inc();
-				X.Dec();
-				//TODO: more here
-			}).While(() => X.NotEquals(0));
+				CPU.X.Dec();
+			}).While(() => CPU.X.NotEquals(0));
 		}
 		[Subroutine]
-		public static void ChrPageCopy00() {
-			//Set GraphicsPtr before calling!
-			//Set Y to 0 or 10
-			//Set A to the bank containing the CHR
+		public void ChrPageCopy00() {
+			var bs = AL.Module<BankSwitching>();
 			const byte CHR_ONE_PAGE = 16;
 
-			X.Set(BankSwitching.Bank);
-			BankSwitching.SwitchTo(A);
-			//A.Set(Bank);
-			A.State.Push();		//A is needed later and is backed up as a consequence of backing up X
+			CPU.X.Set(bs.Bank);
+			bs.SwitchTo(CPU.A);
+			CPU.A.State.Push();
 			Stack.Backup(Register.X);
 
-			//TODO: finish after implementing Pointer
-			X.Set(CHR_ONE_PAGE);
-			Y.Set(0);
+			CPU.X.Set(CHR_ONE_PAGE);
+			CPU.Y.Set(0);
 			AL.GoSub(ChrCopy);
-			//X.Set(CHR_ONE_PAGE);
-			//Y.Set(10);
-			//GoSub(ChrCopy);
 
 			Stack.Restore(Register.A);
-			
-			X.State.Pop();		//get rid of the unneeded X value
-			X.State.Alter();	//indicate it's now unknown
 
-			BankSwitching.SwitchTo(A);
+			CPU.X.State.Pop();
+			CPU.X.State.Alter();
+
+			bs.SwitchTo(CPU.A);
 		}
 		[Subroutine]
-		public static void ChrPageCopy10() {
-			//Set GraphicsPtr before calling!
-			//Set Y to 0 or 10
-			//Set A to the bank containing the CHR
+		public void ChrPageCopy10() {
+			var bs = AL.Module<BankSwitching>();
 			const byte CHR_ONE_PAGE = 16;
 
-			X.Set(BankSwitching.Bank);
-			BankSwitching.SwitchTo(A);
-			//A.Set(Bank);
-			A.State.Push();		//A is needed later and is backed up as a consequence of backing up X
+			CPU.X.Set(bs.Bank);
+			bs.SwitchTo(CPU.A);
+			CPU.A.State.Push();
 			Stack.Backup(Register.X);
 
-			//TODO: finish after implementing Pointer
-			X.Set(CHR_ONE_PAGE);
-			Y.Set(0x10);
+			CPU.X.Set(CHR_ONE_PAGE);
+			CPU.Y.Set(0x10);
 			AL.GoSub(ChrCopy);
-			//X.Set(CHR_ONE_PAGE);
-			//Y.Set(10);
-			//GoSub(ChrCopy);
 
 			Stack.Restore(Register.A);
-			
-			X.State.Pop();		//get rid of the unneeded X value
-			X.State.Alter();	//indicate it's now unknown
 
-			BankSwitching.SwitchTo(A);
+			CPU.X.State.Pop();
+			CPU.X.State.Alter();
+
+			bs.SwitchTo(CPU.A);
 		}
 		[Subroutine]
-		public static void FullChrCopy() {
-			//Set GraphicsPtr before calling!
-			//const byte CHR_ONE_PAGE = 16;
+		public void FullChrCopy() {
+			var bs = AL.Module<BankSwitching>();
 			const byte CHR_TWO_PAGES = 32;
 			AL.Comment("Backup current bank");
-			A.Set(BankSwitching.Bank);
+			CPU.A.Set(bs.Bank);
 			Stack.Backup(Register.A);
 
-			BankSwitching.SwitchPrgTo(30);
+			bs.SwitchPrgTo(30);
 
-			//TODO: finish after implementing Pointer
-			X.Set(CHR_TWO_PAGES);
-			Y.Set(0);
+			CPU.X.Set(CHR_TWO_PAGES);
+			CPU.Y.Set(0);
 			AL.GoSub(ChrCopy);
-			//Globals.graphicsPtr.PointTo(LabelFor(Rom.ChrBank1));
-			//X.Set(CHR_ONE_PAGE);
-			//Y.Set(10);
-			//GoSub(ChrCopy);
-			
+
 			Stack.Restore(Register.A);
-			AL.GoSub(BankSwitching._SwitchBanks);
+			AL.GoSub(bs._SwitchBanks);
 		}
 	}
 }
