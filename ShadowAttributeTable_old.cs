@@ -1,7 +1,6 @@
-﻿using NESSharp.Core;
+using NESSharp.Core;
 using System;
 using static NESSharp.Common.ShadowAttributeTable_v2;
-using static NESSharp.Core.CPU6502;
 
 namespace NESSharp.Common;
 
@@ -63,8 +62,8 @@ public class ShadowAttributeTable_v3_WIP : Module {
 	public void Clear(NameTable nts) {
 		//TODO: single or multiple, in the correct index range
 		AL.Comment("Clear attribute table");
-		Loop.Descend_PostCondition_PreDec(X.Set(Table.Length), _ => {
-			Table[X].Set(0);
+		Loop.Descend_PostCondition_PreDec(CPU.X.Set(Table.Length), _ => {
+			Table[CPU.X].Set(0);
 		});
 	}
 }
@@ -129,8 +128,8 @@ public class ShadowAttributeTable_v2 : Module {
 
 	public void Clear() {
 		AL.Comment("Clear attribute table");
-		Loop.Descend_PostCondition_PreDec(X.Set(Table.Length), _ => {
-			Table[X].Set(0);
+		Loop.Descend_PostCondition_PreDec(CPU.X.Set(Table.Length), _ => {
+			Table[CPU.X].Set(0);
 		});
 	}
 
@@ -138,8 +137,8 @@ public class ShadowAttributeTable_v2 : Module {
 	public void UpdateAttributeTableImmediately() {
 		NES.PPU.SetHorizontalWrite();
 		NES.PPU.SetAddress(0x23C0);
-		Loop.While_PostCondition_PostInc(X.Set(0), () => X.NotEquals((U8)Table.Length), _ => {
-			NES.PPU.Data.Write(Table[X]);
+		Loop.While_PostCondition_PostInc(CPU.X.Set(0), () => CPU.X.NotEquals((U8)Table.Length), _ => {
+			NES.PPU.Data.Write(Table[CPU.X]);
 		});
 	}
 
@@ -186,8 +185,8 @@ public class ShadowAttributeTable_v1 : Module {
 
 	public void Clear() {
 		AL.Comment("Clear attribute table");
-		Loop.Descend_PostCondition_PreDec(X.Set(Table.Length), _ => {
-			Table[X].Set(0);
+		Loop.Descend_PostCondition_PreDec(CPU.X.Set(Table.Length), _ => {
+			Table[CPU.X].Set(0);
 		});
 	}
 
@@ -195,27 +194,27 @@ public class ShadowAttributeTable_v1 : Module {
 	public void UpdateAttributeTableImmediately() {
 		NES.PPU.SetHorizontalWrite();
 		NES.PPU.SetAddress(0x23C0);
-		Loop.While_PostCondition_PostInc(X.Set(0), () => X.NotEquals(Table.Length), _ => {
-			NES.PPU.Data.Write(Table[X]);
+		Loop.While_PostCondition_PostInc(CPU.X.Set(0), () => CPU.X.NotEquals(Table.Length), _ => {
+			NES.PPU.Data.Write(Table[CPU.X]);
 		});
 	}
 
 	public VByte UpdateSingleTile(Func<IOperand> x, Func<IOperand> y, Func<IOperand> color, VByte temp) {
-		temp.Set(A.Set(x()).Divide(32));
-		temp.Set(z => A.Set(y()).Divide(4).And(0b00111000).Or(z));
-		Stack.Preserve(A, () => {   //preserve attr index, wait to put into X, because X is needed as an index to X() and Y() values
+		temp.Set(CPU.A.Set(x()).Divide(32));
+		temp.Set(z => CPU.A.Set(y()).Divide(4).And(0b00111000).Or(z));
+		Stack.Preserve(CPU.A, () => {   //preserve attr index, wait to put into CPU.X, because CPU.X is needed as an index to CPU.X() and CPU.Y() values
 			AL.Comment("temp = attr tile mask index");
-			temp.Set(A.Set(x()).Divide(16).And(1));
-			temp.Set(z => A.Set(y()).Divide(8).And(0b10).Or(z));
+			temp.Set(CPU.A.Set(x()).Divide(16).And(1));
+			temp.Set(z => CPU.A.Set(y()).Divide(8).And(0b10).Or(z));
 		});
-		X.Set(A);	//X = attr index
-		A.Set(AL.LabelFor(Palettes)[Y.Set(color())]).And(AL.LabelFor(AttributeBit)[Y.Set(temp)]);
-		Stack.Preserve(A, () => {	//preserve tile color
-			Table[X].Set(z => z.And(AL.LabelFor(AttributeBitMask)[Y]));	//clear current tile palette
+		CPU.X.Set(CPU.A);	//CPU.X = attr index
+		CPU.A.Set(AL.LabelFor(Palettes)[CPU.Y.Set(color())]).And(AL.LabelFor(AttributeBit)[CPU.Y.Set(temp)]);
+		Stack.Preserve(CPU.A, () => {	//preserve tile color
+			Table[CPU.X].Set(z => z.And(AL.LabelFor(AttributeBitMask)[CPU.Y]));	//clear current tile palette
 		});
-		Table[X].Set(z => A.Or(z));
+		Table[CPU.X].Set(z => CPU.A.Or(z));
 
-		return temp.Set(X);
+		return temp.Set(CPU.X);
 	}
 	public void UpdateSingleTile(IndexingRegister reg, Func<IOperand> cell, Func<IOperand> color) => Table[reg.Set(cell())].Set(color());
 
@@ -256,8 +255,8 @@ public class ShadowAttributeTable_v1 : Module {
 
 //	public static void Clear() {
 //		Comment("Clear attribute table");
-//		Loop.Descend_Pre(X.Set(Table.Length), () => {
-//			Table[X].Set(0);
+//		Loop.Descend_Pre(CPU.X.Set(Table.Length), () => {
+//			Table[CPU.X].Set(0);
 //		});
 //	}
 
@@ -266,17 +265,17 @@ public class ShadowAttributeTable_v1 : Module {
 //		NES.PPU.SetHorizontalWrite();
 //		NES.PPU.SetAddress(0x23C0);
 //		//Something is wrong with this partially unrolled version
-//		//AscendWhile(X.Set(0), () => X.NotEquals((U8)(Table.Length / 4)), () => {
-//		//	NES.PPU.Data.Set(Table[X]);
-//		//	X++;
-//		//	NES.PPU.Data.Set(Table[X]);
-//		//	X++;
-//		//	NES.PPU.Data.Set(Table[X]);
-//		//	X++;
-//		//	NES.PPU.Data.Set(Table[X]);
+//		//AscendWhile(CPU.X.Set(0), () => CPU.X.NotEquals((U8)(Table.Length / 4)), () => {
+//		//	NES.PPU.Data.Set(Table[CPU.X]);
+//		//	CPU.X++;
+//		//	NES.PPU.Data.Set(Table[CPU.X]);
+//		//	CPU.X++;
+//		//	NES.PPU.Data.Set(Table[CPU.X]);
+//		//	CPU.X++;
+//		//	NES.PPU.Data.Set(Table[CPU.X]);
 //		//});
-//		Loop.AscendWhile(X.Set(0), () => X.NotEquals((U8)Table.Length), () => {
-//			NES.PPU.Data.Set(Table[X]);
+//		Loop.AscendWhile(CPU.X.Set(0), () => CPU.X.NotEquals((U8)Table.Length), () => {
+//			NES.PPU.Data.Set(Table[CPU.X]);
 //		});
 //	}
 
@@ -287,7 +286,7 @@ public class ShadowAttributeTable_v1 : Module {
 //		//Stack.Backup(Register.A);
 		
 //		_temp.Set(0xC0); //starting lo of attr address
-//		If(() => A.Set(PPUAddress.Lo).IsNegative(), () => {
+//		If(() => CPU.A.Set(PPUAddress.Lo).IsNegative(), () => {
 //			//_temp.SetAdd(8);
 //			_temp.Set(z => z.Add(8));
 //		});
